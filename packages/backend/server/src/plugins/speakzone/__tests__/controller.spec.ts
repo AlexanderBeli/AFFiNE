@@ -43,3 +43,21 @@ test('with the token it validates input and answers', async t => {
     .expect(200);
   t.deepEqual(res.body, { found: false, workspaces: [] });
 });
+
+test('sync-role is token-gated and validates input', async t => {
+  const { app } = t.context;
+  const role = { email: 'nobody@x.y', role: 'user', allowed: false };
+  await app.POST('/api/speakzone/sync-role').send(role).expect(404);
+  const auth = { authorization: `Bearer ${TOKEN}` };
+  await app
+    .POST('/api/speakzone/sync-role')
+    .set(auth)
+    .send({ email: 'nobody@x.y', role: 'user' })
+    .expect(400);
+  const res = await app
+    .POST('/api/speakzone/sync-role')
+    .set(auth)
+    .send(role)
+    .expect(200);
+  t.deepEqual(res.body, { found: false, signedOut: false });
+});

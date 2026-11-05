@@ -7,6 +7,17 @@ import {
 
 import { Models, WorkspaceRole } from '../../models';
 
+// gateway role → AFFiNE feature (students cannot create workspaces or docs)
+const GATEWAY_FEATURES = {
+  student: 'gateway-student',
+  teacher: 'gateway-teacher',
+} as const;
+
+export interface RoleSyncResult {
+  found: boolean;
+  signedOut: boolean;
+}
+
 export interface HandoverResult {
   found: boolean;
   workspaces: string[];
@@ -84,5 +95,42 @@ export class SpeakzoneService {
       `Closed account ${user.id}: ${workspaces.length} workspace(s) handed over to ${owner.id}`
     );
     return { found: true, workspaces };
+  }
+
+  /**
+   * The platform changed the user's roles. The student/teacher feature follows
+   * at once, not only on the next sign-in; a user the platform no longer lets
+   * into AFFiNE (`allowed: false`, below student) is signed out.
+   */
+  async syncRole(
+    email: string,
+    role: string | null,
+    allowed: boolean
+  ): Promise<RoleSyncResult> {
+    const user = await this.models.user.getUserByEmail(email);
+    if (!user) return { found: false, signedOut: false };
+
+    const want =
+      role === 'student' || role === 'teacher' ? GATEWAY_FEATURES[role] : null;
+    const features: string[] = await this.models.userFeature.list(user.id);
+    for (const name of Object.values(GATEWAY_FEATURES)) {
+      if (name !== want && features.includes(name)) {
+        await this.models.userFeature.remove(user.id, name as any);
+      }
+    }
+    if (want && !features.includes(want)) {
+      await this.models.userFeature.add(
+        user.id,
+        want as any,
+        'Synced from gateway roles'
+      );
+    }
+    if (!allowed) {
+      await this.models.session.deleteUserSessions(user.id);
+      this.logger.log(
+        `Signed out ${user.id}: no AFFiNE access on the platform`
+      );
+    }
+    return { found: true, signedOut: !allowed };
   }
 }

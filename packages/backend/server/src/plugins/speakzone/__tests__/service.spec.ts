@@ -102,3 +102,29 @@ test('admin already a member keeps membership and becomes owner', async t => {
   await service.closeAccount('anna@example.com', 'anna-deleted-42@example.com');
   t.is((await models.workspaceUser.getOwner(ws.id)).id, admin.id);
 });
+
+test('role sync swaps the gateway feature and signs out a user without access', async t => {
+  const { models, service } = t.context;
+  const { teacher } = await setup(t);
+  await models.userFeature.add(teacher.id, 'gateway-student' as any, 'test');
+
+  t.deepEqual(await service.syncRole('anna@example.com', 'teacher', true), {
+    found: true,
+    signedOut: false,
+  });
+  t.true(await models.userFeature.has(teacher.id, 'gateway-teacher' as any));
+  t.false(await models.userFeature.has(teacher.id, 'gateway-student' as any));
+
+  // the role was taken away on the platform: no features, sessions closed
+  t.deepEqual(await service.syncRole('anna@example.com', 'user', false), {
+    found: true,
+    signedOut: true,
+  });
+  t.false(await models.userFeature.has(teacher.id, 'gateway-teacher' as any));
+  t.is(await models.session.deleteUserSessions(teacher.id), 0);
+
+  t.deepEqual(await service.syncRole('nobody@example.com', 'user', false), {
+    found: false,
+    signedOut: false,
+  });
+});

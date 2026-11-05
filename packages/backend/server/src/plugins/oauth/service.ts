@@ -222,6 +222,24 @@ export class OAuthService {
       throw new SignUpForbidden();
     }
 
+    // speakzone: OIDC sign-up matches users by email. A user already bound to a
+    // different account of this provider is someone else's — e.g. a closed
+    // platform account whose hand-over has not run yet and whose email was
+    // registered again. Never hand those workspaces to the new account.
+    const sameEmail = await this.models.user.getUserByEmail(
+      externalAccount.email,
+      { withDisabled: true }
+    );
+    if (
+      sameEmail &&
+      (await this.models.user.hasConnectedAccount(sameEmail.id, provider))
+    ) {
+      this.logger.warn(
+        `Refused ${provider} sign-in ${externalAccount.id}: ${sameEmail.id} is bound to another account`
+      );
+      throw new SignUpForbidden();
+    }
+
     const user = await this.models.user.fulfill(externalAccount.email, {
       name: externalAccount.name,
       avatarUrl: externalAccount.avatarUrl,

@@ -430,6 +430,13 @@ export class UserModel extends BaseModel {
     });
   }
 
+  async hasConnectedAccount(userId: string, provider: string) {
+    const count = await this.db.connectedAccount.count({
+      where: { userId, provider },
+    });
+    return count > 0;
+  }
+
   async updateConnectedAccount(id: string, data: UpdateConnectedAccountInput) {
     return await this.db.connectedAccount.update({
       where: { id },

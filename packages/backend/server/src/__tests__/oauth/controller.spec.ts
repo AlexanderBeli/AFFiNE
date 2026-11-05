@@ -730,6 +730,32 @@ test('should be able to fullfil user with oauth sign in', async t => {
   t.is(account!.user.id, u3.id);
 });
 
+test('should not hand an email bound to another oauth account to a new one', async t => {
+  const { app, models } = t.context;
+
+  // speakzone: a closed platform account (gateway sub 99) whose email was
+  // registered again (new sub 1) before the hand-over renamed it
+  const old = await app.createUser('reused@affine.pro');
+  await models.user.createConnectedAccount({
+    userId: old.id,
+    provider: OAuthProviderName.Google,
+    providerAccountId: '99',
+    accessToken: 'x',
+  });
+  const clientNonce = mockOAuthProvider(app, old.email);
+
+  const res = await app
+    .POST('/api/oauth/callback')
+    .send({ code: '1', state: '1', client_nonce: clientNonce })
+    .expect(HttpStatus.FORBIDDEN);
+
+  t.is(res.body.name, 'SIGN_UP_FORBIDDEN');
+  t.is(
+    await models.user.getConnectedAccount(OAuthProviderName.Google, '1'),
+    null
+  );
+});
+
 test('github oauth should resolve private email from emails api', async t => {
   const { app, db } = t.context;
 
