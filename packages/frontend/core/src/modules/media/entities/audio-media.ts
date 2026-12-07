@@ -153,7 +153,7 @@ export class AudioMedia extends Entity<AudioSource> {
     });
   }
 
-  async getBuffer() {
+  private async getBlobRecord() {
     const blobId = this.props.blobId;
     if (!blobId) {
       throw new Error('Audio source ID not found');
@@ -166,12 +166,18 @@ export class AudioMedia extends Entity<AudioSource> {
       throw new Error('Audio blob not found');
     }
 
-    return blobRecord.data;
+    return blobRecord;
+  }
+
+  async getBuffer() {
+    return (await this.getBlobRecord()).data;
   }
 
   private async loadAudioBuffer() {
-    const uint8Array = await this.getBuffer();
-    return new Blob([toArrayBuffer(uint8Array)]);
+    const { data, mime } = await this.getBlobRecord();
+    // speakzone: Safari won't play a blob: URL without a media MIME type (Chrome sniffs it)
+    const type = /^(audio|video)\//.test(mime) ? mime : 'audio/mpeg';
+    return new Blob([toArrayBuffer(data)], { type });
   }
 
   readonly revalidateBuffer = effect(
